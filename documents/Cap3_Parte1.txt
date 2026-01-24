@@ -1,0 +1,255 @@
+3   Processing Raw Text
+The most important source of texts is undoubtedly the Web. It's convenient to have existing text collections to explore, such as the corpora we saw in the previous chapters. However, you probably have your own text sources in mind, and need to learn how to access them.
+
+The goal of this chapter is to answer the following questions:
+
+How can we write programs to access text from local files and from the web, in order to get hold of an unlimited range of language material?
+How can we split documents up into individual words and punctuation symbols, so we can carry out the same kinds of analysis we did with text corpora in earlier chapters?
+How can we write programs to produce formatted output and save it in a file?
+In order to address these questions, we will be covering key concepts in NLP, including tokenization and stemming. Along the way you will consolidate your Python knowledge and learn about strings, files, and regular expressions. Since so much text on the web is in HTML format, we will also see how to dispense with markup.
+
+Note
+
+Important: From this chapter onwards, our program samples will assume you begin your interactive session or your program with the following import statements:
+
+ 	
+>>> from __future__ import division  # Python 2 users only
+>>> import nltk, re, pprint
+>>> from nltk import word_tokenize
+3.1   Accessing Text from the Web and from Disk
+Electronic Books
+A small sample of texts from Project Gutenberg appears in the NLTK corpus collection. However, you may be interested in analyzing other texts from Project Gutenberg. You can browse the catalog of 25,000 free online books at http://www.gutenberg.org/catalog/, and obtain a URL to an ASCII text file. Although 90% of the texts in Project Gutenberg are in English, it includes material in over 50 other languages, including Catalan, Chinese, Dutch, Finnish, French, German, Italian, Portuguese and Spanish (with more than 100 texts each).
+
+Text number 2554 is an English translation of Crime and Punishment, and we can access it as follows.
+
+ 	
+>>> from urllib import request
+>>> url = "http://www.gutenberg.org/files/2554/2554-0.txt"
+>>> response = request.urlopen(url)
+>>> raw = response.read().decode('utf8')
+>>> type(raw)
+<class 'str'>
+>>> len(raw)
+1176893
+>>> raw[:75]
+'The Project Gutenberg EBook of Crime and Punishment, by Fyodor Dostoevsky\r\n'
+Note
+
+The read() process will take a few seconds as it downloads this large book. If you're using an internet proxy which is not correctly detected by Python, you may need to specify the proxy manually, before using urlopen, as follows:
+
+ 	
+>>> proxies = {'http': 'http://www.someproxy.com:3128'}
+>>> request.ProxyHandler(proxies)
+The variable raw contains a string with 1,176,893 characters. (We can see that it is a string, using type(raw).) This is the raw content of the book, including many details we are not interested in such as whitespace, line breaks and blank lines. Notice the \r and \n in the opening line of the file, which is how Python displays the special carriage return and line feed characters (the file must have been created on a Windows machine). For our language processing, we want to break up the string into words and punctuation, as we saw in 1.. This step is called tokenization, and it produces our familiar structure, a list of words and punctuation.
+
+ 	
+>>> tokens = word_tokenize(raw)
+>>> type(tokens)
+<class 'list'>
+>>> len(tokens)
+254354
+>>> tokens[:10]
+['The', 'Project', 'Gutenberg', 'EBook', 'of', 'Crime', 'and', 'Punishment', ',', 'by']
+Notice that NLTK was needed for tokenization, but not for any of the earlier tasks of opening a URL and reading it into a string. If we now take the further step of creating an NLTK text from this list, we can carry out all of the other linguistic processing we saw in 1., along with the regular list operations like slicing:
+
+ 	
+>>> text = nltk.Text(tokens)
+>>> type(text)
+<class 'nltk.text.Text'>
+>>> text[1024:1062]
+['CHAPTER', 'I', 'On', 'an', 'exceptionally', 'hot', 'evening', 'early', 'in',
+ 'July', 'a', 'young', 'man', 'came', 'out', 'of', 'the', 'garret', 'in',
+ 'which', 'he', 'lodged', 'in', 'S.', 'Place', 'and', 'walked', 'slowly',
+ ',', 'as', 'though', 'in', 'hesitation', ',', 'towards', 'K.', 'bridge', '.']
+>>> text.collocations()
+Katerina Ivanovna; Pyotr Petrovitch; Pulcheria Alexandrovna; Avdotya
+Romanovna; Rodion Romanovitch; Marfa Petrovna; Sofya Semyonovna; old
+woman; Project Gutenberg-tm; Porfiry Petrovitch; Amalia Ivanovna;
+great deal; Nikodim Fomitch; young man; Ilya Petrovitch; n't know;
+Project Gutenberg; Dmitri Prokofitch; Andrey Semyonovitch; Hay Market
+Notice that Project Gutenberg appears as a collocation. This is because each text downloaded from Project Gutenberg contains a header with the name of the text, the author, the names of people who scanned and corrected the text, a license, and so on. Sometimes this information appears in a footer at the end of the file. We cannot reliably detect where the content begins and ends, and so have to resort to manual inspection of the file, to discover unique strings that mark the beginning and the end, before trimming raw to be just the content and nothing else:
+
+ 	
+>>> raw.find("PART I")
+5338
+>>> raw.rfind("End of Project Gutenberg's Crime")
+1157743
+>>> raw = raw[5338:1157743] [1]
+>>> raw.find("PART I")
+0
+The find() and rfind() ("reverse find") methods help us get the right index values to use for slicing the string [1]. We overwrite raw with this slice, so now it begins with "PART I" and goes up to (but not including) the phrase that marks the end of the content.
+
+This was our first brush with the reality of the web: texts found on the web may contain unwanted material, and there may not be an automatic way to remove it. But with a small amount of extra work we can extract the material we need.
+
+Dealing with HTML
+Much of the text on the web is in the form of HTML documents. You can use a web browser to save a page as text to a local file, then access this as described in the section on files below. However, if you're going to do this often, it's easiest to get Python to do the work directly. The first step is the same as before, using urlopen. For fun we'll pick a BBC News story called Blondes to die out in 200 years, an urban legend passed along by the BBC as established scientific fact:
+
+ 	
+>>> url = "http://news.bbc.co.uk/2/hi/health/2284783.stm"
+>>> html = request.urlopen(url).read().decode('utf8')
+>>> html[:60]
+'<!doctype html public "-//W3C//DTD HTML 4.0 Transitional//EN'
+You can type print(html) to see the HTML content in all its glory, including meta tags, an image map, JavaScript, forms, and tables.
+
+To get text out of HTML we will use a Python library called BeautifulSoup, available from http://www.crummy.com/software/BeautifulSoup/:
+
+ 	
+>>> from bs4 import BeautifulSoup
+>>> raw = BeautifulSoup(html, 'html.parser').get_text()
+>>> tokens = word_tokenize(raw)
+>>> tokens
+['BBC', 'NEWS', '|', 'Health', '|', 'Blondes', "'to", 'die', 'out', ...]
+This still contains unwanted material concerning site navigation and related stories. With some trial and error you can find the start and end indexes of the content and select the tokens of interest, and initialize a text as before.
+
+ 	
+>>> tokens = tokens[110:390]
+>>> text = nltk.Text(tokens)
+>>> text.concordance('gene')
+Displaying 5 of 5 matches:
+hey say too few people now carry the gene for blondes to last beyond the next
+blonde hair is caused by a recessive gene . In order for a child to have blond
+have blonde hair , it must have the gene on both sides of the family in the g
+ere is a disadvantage of having that gene or by chance . They do n't disappear
+des would disappear is if having the gene was a disadvantage and I do not thin
+Processing Search Engine Results
+The web can be thought of as a huge corpus of unannotated text. Web search engines provide an efficient means of searching this large quantity of text for relevant linguistic examples. The main advantage of search engines is size: since you are searching such a large set of documents, you are more likely to find any linguistic pattern you are interested in. Furthermore, you can make use of very specific patterns, which would only match one or two examples on a smaller example, but which might match tens of thousands of examples when run on the web. A second advantage of web search engines is that they are very easy to use. Thus, they provide a very convenient tool for quickly checking a theory, to see if it is reasonable.
+
+Table 3.1:
+
+Google Hits for Collocations: The number of hits for collocations involving the words absolutely or definitely, followed by one of adore, love, like, or prefer. (Liberman, in LanguageLog, 2005).
+
+Google hits	adore	love	like	prefer
+absolutely	289,000	905,000	16,200	644
+definitely	1,460	51,000	158,000	62,600
+ratio	198:1	18:1	1:10	1:97
+Unfortunately, search engines have some significant shortcomings. First, the allowable range of search patterns is severely restricted. Unlike local corpora, where you write programs to search for arbitrarily complex patterns, search engines generally only allow you to search for individual words or strings of words, sometimes with wildcards. Second, search engines give inconsistent results, and can give widely different figures when used at different times or in different geographical regions. When content has been duplicated across multiple sites, search results may be boosted. Finally, the markup in the result returned by a search engine may change unpredictably, breaking any pattern-based method of locating particular content (a problem which is ameliorated by the use of search engine APIs).
+
+Note
+
+Your Turn: Search the web for "the of" (inside quotes). Based on the large count, can we conclude that the of is a frequent collocation in English?
+
+Processing RSS Feeds
+The blogosphere is an important source of text, in both formal and informal registers. With the help of a Python library called the Universal Feed Parser, available from https://pypi.python.org/pypi/feedparser, we can access the content of a blog, as shown below:
+
+ 	
+>>> import feedparser
+>>> llog = feedparser.parse("http://languagelog.ldc.upenn.edu/nll/?feed=atom")
+>>> llog['feed']['title']
+'Language Log'
+>>> len(llog.entries)
+15
+>>> post = llog.entries[2]
+>>> post.title
+"He's My BF"
+>>> content = post.content[0].value
+>>> content[:70]
+'<p>Today I was chatting with three of our visiting graduate students f'
+>>> raw = BeautifulSoup(content, 'html.parser').get_text()
+>>> word_tokenize(raw)
+['Today', 'I', 'was', 'chatting', 'with', 'three', 'of', 'our', 'visiting',
+'graduate', 'students', 'from', 'the', 'PRC', '.', 'Thinking', 'that', 'I',
+'was', 'being', 'au', 'courant', ',', 'I', 'mentioned', 'the', 'expression',
+'DUI4XIANG4', '\u5c0d\u8c61', '("', 'boy', '/', 'girl', 'friend', '"', ...]
+With some further work, we can write programs to create a small corpus of blog posts, and use this as the basis for our NLP work.
+
+Reading Local Files
+In order to read a local file, we need to use Python's built-in open() function, followed by the read() method. Suppose you have a file document.txt, you can load its contents like this:
+
+ 	
+>>> f = open('document.txt')
+>>> raw = f.read()
+Note
+
+Your Turn: Create a file called document.txt using a text editor, and type in a few lines of text, and save it as plain text. If you are using IDLE, select the New Window command in the File menu, typing the required text into this window, and then saving the file as document.txt inside the directory that IDLE offers in the pop-up dialogue box. Next, in the Python interpreter, open the file using f = open('document.txt'), then inspect its contents using print(f.read()).
+
+Various things might have gone wrong when you tried this. If the interpreter couldn't find your file, you would have seen an error like this:
+
+ 	
+>>> f = open('document.txt')
+Traceback (most recent call last):
+File "<pyshell#7>", line 1, in -toplevel-
+f = open('document.txt')
+IOError: [Errno 2] No such file or directory: 'document.txt'
+To check that the file that you are trying to open is really in the right directory, use IDLE's Open command in the File menu; this will display a list of all the files in the directory where IDLE is running. An alternative is to examine the current directory from within Python:
+
+ 	
+>>> import os
+>>> os.listdir('.')
+Another possible problem you might have encountered when accessing a text file is the newline conventions, which are different for different operating systems. The built-in open() function has a second parameter for controlling how the file is opened: open('document.txt', 'rU') — 'r' means to open the file for reading (the default), and 'U' stands for "Universal", which lets us ignore the different conventions used for marking newlines.
+
+Assuming that you can open the file, there are several methods for reading it. The read() method creates a string with the contents of the entire file:
+
+ 	
+>>> f.read()
+'Time flies like an arrow.\nFruit flies like a banana.\n'
+Recall that the '\n' characters are newlines; this is equivalent to pressing Enter on a keyboard and starting a new line.
+
+We can also read a file one line at a time using a for loop:
+
+ 	
+>>> f = open('document.txt', 'rU')
+>>> for line in f:
+...     print(line.strip())
+Time flies like an arrow.
+Fruit flies like a banana.
+Here we use the strip() method to remove the newline character at the end of the input line.
+
+NLTK's corpus files can also be accessed using these methods. We simply have to use nltk.data.find() to get the filename for any corpus item. Then we can open and read it in the way we just demonstrated above:
+
+ 	
+>>> path = nltk.data.find('corpora/gutenberg/melville-moby_dick.txt')
+>>> raw = open(path, 'rU').read()
+Extracting Text from PDF, MSWord and other Binary Formats
+ASCII text and HTML text are human readable formats. Text often comes in binary formats — like PDF and MSWord — that can only be opened using specialized software. Third-party libraries such as pypdf and pywin32 provide access to these formats. Extracting text from multi-column documents is particularly challenging. For once-off conversion of a few documents, it is simpler to open the document with a suitable application, then save it as text to your local drive, and access it as described below. If the document is already on the web, you can enter its URL in Google's search box. The search result often includes a link to an HTML version of the document, which you can save as text.
+
+Capturing User Input
+Sometimes we want to capture the text that a user inputs when she is interacting with our program. To prompt the user to type a line of input, call the Python function input(). After saving the input to a variable, we can manipulate it just as we have done for other strings.
+
+ 	
+>>> s = input("Enter some text: ")
+Enter some text: On an exceptionally hot evening early in July
+>>> print("You typed", len(word_tokenize(s)), "words.")
+You typed 8 words.
+The NLP Pipeline
+3.1 summarizes what we have covered in this section, including the process of building a vocabulary that we saw in 1.. (One step, normalization, will be discussed in 3.6.)
+
+../images/pipeline1.png
+Figure 3.1: The Processing Pipeline: We open a URL and read its HTML content, remove the markup and select a slice of characters; this is then tokenized and optionally converted into an nltk.Text object; we can also lowercase all the words and extract the vocabulary.
+
+There's a lot going on in this pipeline. To understand it properly, it helps to be clear about the type of each variable that it mentions. We find out the type of any Python object x using type(x), e.g. type(1) is <int> since 1 is an integer.
+
+When we load the contents of a URL or file, and when we strip out HTML markup, we are dealing with strings, Python's <str> data type. (We will learn more about strings in 3.2):
+
+ 	
+>>> raw = open('document.txt').read()
+>>> type(raw)
+<class 'str'>
+When we tokenize a string we produce a list (of words), and this is Python's <list> type. Normalizing and sorting lists produces other lists:
+
+ 	
+>>> tokens = word_tokenize(raw)
+>>> type(tokens)
+<class 'list'>
+>>> words = [w.lower() for w in tokens]
+>>> type(words)
+<class 'list'>
+>>> vocab = sorted(set(words))
+>>> type(vocab)
+<class 'list'>
+The type of an object determines what operations you can perform on it. So, for example, we can append to a list but not to a string:
+
+ 	
+>>> vocab.append('blog')
+>>> raw.append('blog')
+Traceback (most recent call last):
+  File "<stdin>", line 1, in <module>
+AttributeError: 'str' object has no attribute 'append'
+Similarly, we can concatenate strings with strings, and lists with lists, but we cannot concatenate strings with lists:
+
+ 	
+>>> query = 'Who knows?'
+>>> beatles = ['john', 'paul', 'george', 'ringo']
+>>> query + beatles
+Traceback (most recent call last):
+  File "<stdin>", line 1, in <module>
+TypeError: cannot concatenate 'str' and 'list' objects

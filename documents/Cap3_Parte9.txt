@@ -1,0 +1,207 @@
+3.9   Formatting: From Lists to Strings
+Often we write a program to report a single data item, such as a particular element in a corpus that meets some complicated criterion, or a single summary statistic such as a word-count or the performance of a tagger. More often, we write a program to produce a structured result; for example, a tabulation of numbers or linguistic forms, or a reformatting of the original data. When the results to be presented are linguistic, textual output is usually the most natural choice. However, when the results are numerical, it may be preferable to produce graphical output. In this section you will learn about a variety of ways to present program output.
+
+From Lists to Strings
+The simplest kind of structured object we use for text processing is lists of words. When we want to output these to a display or a file, we must convert these lists into strings. To do this in Python we use the join() method, and specify the string to be used as the "glue".
+
+ 	
+>>> silly = ['We', 'called', 'him', 'Tortoise', 'because', 'he', 'taught', 'us', '.']
+>>> ' '.join(silly)
+'We called him Tortoise because he taught us .'
+>>> ';'.join(silly)
+'We;called;him;Tortoise;because;he;taught;us;.'
+>>> ''.join(silly)
+'WecalledhimTortoisebecausehetaughtus.'
+So ' '.join(silly) means: take all the items in silly and concatenate them as one big string, using ' ' as a spacer between the items. I.e. join() is a method of the string that you want to use as the glue. (Many people find this notation for join() counter-intuitive.) The join() method only works on a list of strings — what we have been calling a text — a complex type that enjoys some privileges in Python.
+
+Strings and Formats
+We have seen that there are two ways to display the contents of an object:
+
+ 	
+>>> word = 'cat'
+>>> sentence = """hello
+... world"""
+>>> print(word)
+cat
+>>> print(sentence)
+hello
+world
+>>> word
+'cat'
+>>> sentence
+'hello\nworld'
+The print command yields Python's attempt to produce the most human-readable form of an object. The second method — naming the variable at a prompt — shows us a string that can be used to recreate this object. It is important to keep in mind that both of these are just strings, displayed for the benefit of you, the user. They do not give us any clue as to the actual internal representation of the object.
+
+There are many other useful ways to display an object as a string of characters. This may be for the benefit of a human reader, or because we want to export our data to a particular file format for use in an external program.
+
+Formatted output typically contains a combination of variables and pre-specified strings, e.g. given a frequency distribution fdist we could do:
+
+ 	
+>>> fdist = nltk.FreqDist(['dog', 'cat', 'dog', 'cat', 'dog', 'snake', 'dog', 'cat'])
+>>> for word in sorted(fdist):
+...     print(word, '->', fdist[word], end='; ')
+cat -> 3; dog -> 4; snake -> 1;
+Print statements that contain alternating variables and constants can be difficult to read and maintain. Another solution is to use string formatting.
+
+ 	
+>>> for word in sorted(fdist):
+...    print('{}->{};'.format(word, fdist[word]), end=' ')
+cat->3; dog->4; snake->1;
+To understand what is going on here, let's test out the format string on its own. (By now this will be your usual method of exploring new syntax.)
+
+ 	
+>>> '{}->{};'.format ('cat', 3)
+'cat->3;'
+The curly brackets '{}' mark the presence of a replacement field: this acts as a placeholder for the string values of objects that are passed to the str.format() method. We can embed occurrences of '{}' inside a string, then replace them with strings by calling format() with appropriate arguments. A string containing replacement fields is called a format string.
+
+Let's unpack the above code further, in order to see this behavior up close:
+
+ 	
+>>> '{}->'.format('cat')
+'cat->'
+>>> '{}'.format(3)
+'3'
+>>> 'I want a {} right now'.format('coffee')
+'I want a coffee right now'
+We can have any number of placeholders, but the str.format method must be called with exactly the same number of arguments.
+
+ 	
+>>> '{} wants a {} {}'.format ('Lee', 'sandwich', 'for lunch')
+'Lee wants a sandwich for lunch'
+>>> '{} wants a {} {}'.format ('sandwich', 'for lunch')
+Traceback (most recent call last):
+...
+    '{} wants a {} {}'.format ('sandwich', 'for lunch')
+IndexError: tuple index out of range
+Arguments to format() are consumed left to right, and any superfluous arguments are simply ignored.
+
+System Message: ERROR/3 (ch03.rst2, line 2262)
+
+Unexpected indentation.
+ 	
+>>> '{} wants a {}'.format ('Lee', 'sandwich', 'for lunch')
+'Lee wants a sandwich'
+The field name in a format string can start with a number, which refers to a positional argument of format(). Something like 'from {} to {}' is equivalent to 'from {0} to {1}', but we can use the numbers to get non-default orders:
+
+ 	
+>>> 'from {1} to {0}'.format('A', 'B')
+'from B to A'
+We can also provide the values for the placeholders indirectly. Here's an example using a for loop:
+
+ 	
+>>> template = 'Lee wants a {} right now'
+>>> menu = ['sandwich', 'spam fritter', 'pancake']
+>>> for snack in menu:
+...     print(template.format(snack))
+...
+Lee wants a sandwich right now
+Lee wants a spam fritter right now
+Lee wants a pancake right now
+Lining Things Up
+So far our format strings generated output of arbitrary width on the page (or screen). We can add padding to obtain output of a given width by inserting into the brackets a colon ':' followed by an integer. So {:6} specifies that we want a string that is padded to width 6. It is right-justified by default for numbers [1], but we can precede the width specifier with a '<' alignment option to make numbers left-justified [2].
+
+ 	
+>>> '{:6}'.format(41) [1]
+'    41'
+>>> '{:<6}' .format(41) [2]
+'41    '
+Strings are left-justified by default, but can be right-justified with the '>' alignment option.
+
+System Message: ERROR/3 (ch03.rst2, line 2310)
+
+Unexpected indentation.
+ 	
+>>> '{:6}'.format('dog') [1]
+'dog   '
+>>> '{:>6}'.format('dog') [2]
+ '   dog'
+Other control characters can be used to specify the sign and precision of floating point numbers; for example {:.4f} indicates that four digits should be displayed after the decimal point for a floating point number.
+
+ 	
+>>> import math
+>>> '{:.4f}'.format(math.pi)
+'3.1416'
+The string formatting is smart enough to know that if you include a '%' in your format specification, then you want to represent the value as a percentage; there's no need to multiply by 100.
+
+ 	
+>>> count, total = 3205, 9375
+>>> "accuracy for {} words: {:.4%}".format(total, count / total)
+'accuracy for 9375 words: 34.1867%'
+An important use of formatting strings is for tabulating data. Recall that in 1 we saw data being tabulated from a conditional frequency distribution. Let's perform the tabulation ourselves, exercising full control of headings and column widths, as shown in 3.11. Note the clear separation between the language processing work, and the tabulation of results.
+
+ 	
+def tabulate(cfdist, words, categories):
+    print('{:16}'.format('Category'), end=' ')                    # column headings
+    for word in words:
+        print('{:>6}'.format(word), end=' ')
+    print()
+    for category in categories:
+        print('{:16}'.format(category), end=' ')                  # row heading
+        for word in words:                                        # for each word
+            print('{:6}'.format(cfdist[category][word]), end=' ') # print table cell
+        print()                                                   # end the row
+
+>>> from nltk.corpus import brown
+>>> cfd = nltk.ConditionalFreqDist(
+...           (genre, word)
+...           for genre in brown.categories()
+...           for word in brown.words(categories=genre))
+>>> genres = ['news', 'religion', 'hobbies', 'science_fiction', 'romance', 'humor']
+>>> modals = ['can', 'could', 'may', 'might', 'must', 'will']
+>>> tabulate(cfd, modals, genres)
+Category            can  could    may  might   must   will
+news                 93     86     66     38     50    389
+religion             82     59     78     12     54     71
+hobbies             268     58    131     22     83    264
+science_fiction      16     49      4     12      8     16
+romance              74    193     11     51     45     43
+humor                16     30      8      8      9     13
+Example 3.11 (code_modal_tabulate.py): Figure 3.11: Frequency of Modals in Different Sections of the Brown Corpus
+
+Recall from the listing in 3.6 that we used a format string '{:{width}}' and bound a value to the width parameter in format(). This allows us to specify the width of a field using a variable.
+
+ 	
+>>> '{:{width}}'.format('Monty Python', width=15)
+'Monty Python   '
+We could use this to automatically customize the column to be just wide enough to accommodate all the words, using width = max(len(w) for w in words).
+
+Writing Results to a File
+We have seen how to read text from files (3.1). It is often useful to write output to files as well. The following code opens a file output.txt for writing, and saves the program output to the file.
+
+ 	
+>>> output_file = open('output.txt', 'w')
+>>> words = set(nltk.corpus.genesis.words('english-kjv.txt'))
+>>> for word in sorted(words):
+...     print(word, file=output_file)
+When we write non-text data to a file we must convert it to a string first. We can do this conversion using formatting strings, as we saw above. Let's write the total number of words to our file:
+
+ 	
+>>> len(words)
+2789
+>>> str(len(words))
+'2789'
+>>> print(str(len(words)), file=output_file)
+Caution!
+
+You should avoid filenames that contain space characters like output file.txt, or that are identical except for case distinctions, e.g. Output.txt and output.TXT.
+
+Text Wrapping
+When the output of our program is text-like, instead of tabular, it will usually be necessary to wrap it so that it can be displayed conveniently. Consider the following output, which overflows its line, and which uses a complicated print statement:
+
+ 	
+>>> saying = ['After', 'all', 'is', 'said', 'and', 'done', ',',
+...           'more', 'is', 'said', 'than', 'done', '.']
+>>> for word in saying:
+...     print(word, '(' + str(len(word)) + '),', end=' ')
+After (5), all (3), is (2), said (4), and (3), done (4), , (1), more (4), is (2), said (4), than (4), done (4), . (1),
+We can take care of line wrapping with the help of Python's textwrap module. For maximum clarity we will separate each step onto its own line:
+
+ 	
+>>> from textwrap import fill
+>>> pieces = ["{} {}".format(word, len(word)) for word in saying]
+>>> output = ' '.join(pieces)
+>>> wrapped = fill(output)
+>>> print(wrapped)
+After (5), all (3), is (2), said (4), and (3), done (4), , (1), more
+(4), is (2), said (4), than (4), done (4), . (1),
+Notice that there is a linebreak between more and its following number. If we wanted to avoid this, we could redefine the formatting string so that it contained no spaces, e.g. '%s_(%d),', then instead of printing the value of wrapped, we could print wrapped.replace('_', ' ').
